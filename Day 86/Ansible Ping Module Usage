@@ -1,0 +1,97 @@
+# Password-Less SSH Setup & Ansible Ping Verification (`stapp03`)
+
+## Overview
+Configured password-less SSH key authentication from the Ansible controller (`thor@jump-host`) to Application Server 3 (`banner@stapp03`), updated `/home/thor/ansible/inventory` to authenticate `stapp03` as `banner` using the SSH key rather than a hardcoded password variable, and verified connectivity using the Ansible `ping` module.
+
+## Environment & Target Details
+| Component | Value |
+| :--- | :--- |
+| **Controller / Jump Host** | `jump-host` (`thor`) |
+| **Managed Node** | `stapp03` (`10.244.29.212`, remote user `banner`) |
+| **Inventory File** | `/home/thor/ansible/inventory` |
+| **SSH Public Key Source** | `/home/thor/.ssh/id_rsa.pub` |
+
+## Step-by-Step Execution & Previews
+
+### 1. Generate SSH Key Pair on Jump Host
+Generated a 4096-bit RSA key pair at `/home/thor/.ssh/id_rsa` with an empty passphrase for non-interactive automation:
+
+```bash
+ssh-keygen -t rsa -b 4096
+Terminal Preview
+Plaintext
+thor@jump-host ~$ ssh-keygen -t rsa -b 4096
+Generating public/private rsa key pair.
+Enter file in which to save the key (/home/thor/.ssh/id_rsa):
+2. Copy Public Key to App Server 3 (stapp03)
+Pushed /home/thor/.ssh/id_rsa.pub to banner@stapp03 and accepted the remote host key fingerprint:
+
+Bash
+ssh-copy-id banner@stapp03
+Terminal Preview
+Plaintext
+ost ~$ ssh-copy-id banner@stapp03
+/usr/bin/ssh-copy-id: INFO: Source of key(s) to be installed: "/home/thor/.ssh/id_rsa.pub"
+The authenticity of host 'stapp03 (10.244.29.212)' can't be established.
+ED25519 key fingerprint is SHA256:+6M+8Rj6twjvkDSlqOnzN9Q++984nigGVDgyMW3Qog4.
+This key is not known by any other names.
+Are you sure you want to continue connecting (yes/no/[fingerprint])? yes
+/usr/bin/ssh-copy-id: INFO: attempting to log in with the new key(s), to filter out any that are already installed
+/usr/bin/ssh-copy-id: INFO: 1 key(s) remain to be installed -- if you are prompted now it is to install the new keys
+banner@stapp03's password:
+
+Number of key(s) added: 1
+
+Now try logging into the machine, with: "ssh 'banner@stapp03'"
+and check to make sure that only the key(s) you wanted were added.
+
+thor@jump-host ~$
+3. Initial Ansible Ping Failure & Inventory Diagnosis
+Running the Ansible ping test initially failed because /home/thor/ansible/inventory lacked ansible_user=banner and still contained ansible_ssh_pass=BigGr33n:
+
+Bash
+ansible stapp03 -i /home/thor/ansible/inventory -m ping
+cat /home/thor/ansible/inventory
+Terminal Preview
+Plaintext
+or@jump-host ~$ ansible stapp03 -i /home/thor/ansible/inventory -m ping
+stapp03 | UNREACHABLE! => {
+    "changed": false,
+    "msg": "Invalid/incorrect password: Permission denied, please try again.",
+    "unreachable": true
+}
+thor@jump-host ~$
+Plaintext
+thor@jump-host ~$ cat /home/thor/ansible/inventory
+stapp01 ansible_ssh_pass=Ir0nM@n
+stapp02 ansible_ssh_pass=Am3ric@
+stapp03 ansible_ssh_pass=BigGr33nthor@jump-host ~$
+4. Update Inventory & Verify Ansible Ping
+Updated /home/thor/ansible/inventory cleanly using a heredoc so stapp03 specifies ansible_user=banner, then re-ran the Ansible ping check:
+
+Bash
+cat << 'EOF' > /home/thor/ansible/inventory
+stapp01 ansible_ssh_pass=Ir0nM@n
+stapp02 ansible_ssh_pass=Am3ric@
+stapp03 ansible_user=banner
+EOF
+Terminal Preview
+Plaintext
+F
+thor@jump-host ~$ cat /home/thor/ansible/inventory
+stapp01 ansible_ssh_pass=Ir0nM@n
+stapp02 ansible_ssh_pass=Am3ric@
+stapp03 ansible_user=banner
+thor@jump-host ~$ ansible stapp03 -i /home/thor/ansible/inventory -m ping
+stapp03 | SUCCESS => {
+    "ansible_facts": {
+        "discovered_interpreter_python": "/usr/bin/python3"
+    },
+    "changed": false,
+    "ping": "pong"
+}
+thor@jump-host ~$
+Troubleshooting Notes
+Root Cause: Without ansible_user=banner, Ansible attempted to connect as thor and relied on the password parameter on the stapp03 line instead of key-based authentication.
+
+Resolution: Replaced the stapp03 entry in /home/thor/ansible/inventory with stapp03 ansible_user=banner so SSH uses the authorized key installed for banner on stapp03.
