@@ -1,0 +1,113 @@
+# Automating `httpd` Package Installation Across Nautilus App Servers with Ansible
+
+## Overview
+This task automates the installation of the Apache HTTP Server (`httpd`) package across all application servers (`stapp01`, `stapp02`, `stapp03`) in the Stratos Datacenter for the Nautilus Application development team. Executed from `jump-host` as user `thor`, the configuration embeds SSH authentication and sudo privilege escalation parameters directly in the inventory so the playbook runs cleanly via `ansible-playbook -i inventory playbook.yml` without extra command-line arguments.
+
+---
+
+## Architecture & Target Nodes
+
+| Role | Hostname | SSH User | Package Action |
+| :--- | :--- | :--- | :--- |
+| **Control Node** | `jump-host` | `thor` | Runs Ansible CLI & playbook |
+| **Managed Node 1** | `stapp01` | `tony` | Install `httpd` via `yum` |
+| **Managed Node 2** | `stapp02` | `steve` | Install `httpd` via `yum` |
+| **Managed Node 3** | `stapp03` | `banner` | Install `httpd` via `yum` |
+
+---
+
+## Directory Structure
+
+```text
+/home/thor/playbook/
+├── inventory
+└── playbook.yml
+Implementation Files
+1. Inventory File (/home/thor/playbook/inventory)
+Defines the [app_servers] host group along with host-specific SSH credentials, sudo escalation passwords, and strict host-key checking bypass for non-interactive execution.
+
+Ini, TOML
+[app_servers]
+stapp01 ansible_host=stapp01 ansible_user=tony ansible_ssh_pass=Ir0nM@n ansible_become_pass=Ir0nM@n
+stapp02 ansible_host=stapp02 ansible_user=steve ansible_ssh_pass=Am3ric@ ansible_become_pass=Am3ric@
+stapp03 ansible_host=stapp03 ansible_user=banner ansible_ssh_pass=BigGr33n ansible_become_pass=BigGr33n
+
+[app_servers:vars]
+ansible_ssh_common_args='-o StrictHostKeyChecking=no'
+2. Ansible Playbook (/home/thor/playbook/playbook.yml)
+Uses privilege escalation (become: yes) and the yum module to ensure httpd is installed across all targets in app_servers.
+
+YAML
+---
+- name: Install httpd on all Nautilus app servers
+  hosts: app_servers
+  become: yes
+  tasks:
+    - name: Install httpd package
+      yum:
+        name: httpd
+        state: present
+Execution & Terminal Previews
+Step 1: Workspace Setup & File Creation
+Bash
+thor@jump-host ~$ mkdir -p /home/thor/playbook
+thor@jump-host ~$ cd /home/thor/playbook
+Step 2: Connectivity Check (ansible -m ping)
+Bash
+thor@jump-host ~/playbook$ ansible -i inventory all -m ping
+stapp01 | SUCCESS => {
+    "ansible_facts": {
+        "discovered_interpreter_python": "/usr/bin/python3"
+    },
+    "changed": false,
+    "ping": "pong"
+}
+stapp03 | SUCCESS => {
+    "ansible_facts": {
+        "discovered_interpreter_python": "/usr/bin/python3"
+    },
+    "changed": false,
+    "ping": "pong"
+}
+stapp02 | SUCCESS => {
+    "ansible_facts": {
+        "discovered_interpreter_python": "/usr/bin/python3"
+    },
+    "changed": false,
+    "ping": "pong"
+}
+Step 3: Playbook Execution
+Bash
+thor@jump-host ~/playbook$ ansible-playbook -i inventory playbook.yml
+
+PLAY [Install httpd on all Nautilus app servers] ************************************
+
+TASK [Gathering Facts] **************************************************************
+ok: [stapp03]
+ok: [stapp01]
+ok: [stapp02]
+
+TASK [Install httpd package] ********************************************************
+changed: [stapp03]
+changed: [stapp02]
+changed: [stapp01]
+
+PLAY RECAP **************************************************************************
+stapp01                    : ok=2    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+stapp02                    : ok=2    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+stapp03                    : ok=2    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+Step 4: Package Verification
+Bash
+thor@jump-host ~/playbook$ ansible -i inventory all -a "rpm -q httpd"
+stapp03 | CHANGED | rc=0 >>
+httpd-2.4.62-17.el9.x86_64
+stapp01 | CHANGED | rc=0 >>
+httpd-2.4.62-17.el9.x86_64
+stapp02 | CHANGED | rc=0 >>
+httpd-2.4.62-17.el9.x86_64
+Key Takeaways & Troubleshooting Notes
+Argument-Free Validation: Passing ansible_user, ansible_ssh_pass, and ansible_become_pass inside /home/thor/playbook/inventory eliminates the need for -u, -k, or -K flags during automated grading.
+
+Host Key Prompt Prevention: Setting ansible_ssh_common_args='-o StrictHostKeyChecking=no' under [app_servers:vars] avoids interactive SSH authenticity prompts on fresh lab nodes.
+
+Idempotency: Using state: present in the yum module ensures repeated runs report ok without reinstalling or disrupting existing httpd packages.
