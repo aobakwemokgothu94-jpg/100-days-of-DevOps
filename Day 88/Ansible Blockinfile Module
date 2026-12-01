@@ -1,0 +1,102 @@
+# Deploy Apache (`httpd`) & Sample Web Page with Ansible (Stratos DC)
+
+An Ansible automation playbook that installs and enables the Apache HTTP Server (`httpd`) across all Nautilus application servers in **Stratos Datacenter** (`stapp01`, `stapp02`, `stapp03`) and deploys a managed `/var/www/html/index.html` landing page using the `blockinfile` module.
+
+---
+
+## 📋 Task Requirements
+
+* **Playbook Location:** `/home/thor/ansible/playbook.yml` on `jump-host`
+* **Target Hosts:** All application servers (`stapp01`, `stapp02`, `stapp03`)
+* **Service Configuration:** Install `httpd` and ensure the service is started and enabled
+* **Content Deployment:** Populate `/var/www/html/index.html` using `blockinfile` with default Ansible markers
+* **File Ownership & Permissions:** `apache:apache` owner/group and `0655` mode
+* **Execution Command:** Must run cleanly via `ansible-playbook -i inventory playbook.yml` without extra CLI arguments
+
+---
+
+## 📂 Project Structure
+
+```text
+/home/thor/ansible/
+├── inventory       # Target host definitions and SSH credentials
+└── playbook.yml    # Ansible playbook for httpd setup and index.html deployment
+📄 Code Snippets1. Inventory File (/home/thor/ansible/inventory)Ini, TOMLstapp01 ansible_host=stapp01 ansible_ssh_pass=Ir0nM@n ansible_user=tony
+stapp02 ansible_host=stapp02 ansible_ssh_pass=Am3ric@ ansible_user=steve
+stapp03 ansible_host=stapp03 ansible_ssh_pass=BigGr33n ansible_user=banner
+2. Ansible Playbook (/home/thor/ansible/playbook.yml)   YAML---
+- name: Install and configure httpd on app servers
+  hosts: all
+  become: yes
+  tasks:
+    - name: Install httpd package
+      yum:
+        name: httpd
+        state: present
+
+    - name: Start and enable httpd service
+      service:
+        name: httpd
+        state: started
+        enabled: yes
+
+    - name: Add sample content to index.html using blockinfile
+      blockinfile:
+        path: /var/www/html/index.html
+        create: yes
+        owner: apache
+        group: apache
+        mode: '0655'
+        block: |
+          Welcome to XfusionCorp!
+
+          This is  Nautilus sample file, created using Ansible!
+
+          Please do not modify this file manually!
+🚀 UsageRun the playbook from /home/thor/ansible on the jump host:Bashcd /home/thor/ansible
+ansible-playbook -i inventory playbook.yml
+🖥️ Output PreviewsPlaybook Execution PreviewPlaintextPLAY [Install and configure httpd on app servers] ***********************************
+
+TASK [Gathering Facts] **************************************************************
+ok: [stapp01]
+ok: [stapp03]
+ok: [stapp02]
+
+TASK [Install httpd package] ********************************************************
+changed: [stapp03]
+changed: [stapp02]
+changed: [stapp01]
+
+TASK [Start and enable httpd service] ***********************************************
+changed: [stapp03]
+changed: [stapp02]
+changed: [stapp01]
+
+TASK [Add sample content to index.html using blockinfile] ***************************
+changed: [stapp03]
+changed: [stapp01]
+changed: [stapp02]
+
+PLAY RECAP **************************************************************************
+stapp01                    : ok=4    changed=3    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+stapp02                    : ok=4    changed=3    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+stapp03                    : ok=4    changed=3    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+Verification & Rendered Web Page PreviewBash# Check file permissions and ownership across all nodes
+ansible all -i inventory -a "ls -l /var/www/html/index.html"
+
+# Fetch rendered page content
+curl http://stapp01
+Plaintextstapp03 | CHANGED | rc=0 >>
+-rw-r-xr-x 1 apache apache 179 Dec  1 06:35 /var/www/html/index.html
+stapp02 | CHANGED | rc=0 >>
+-rw-r-xr-x 1 apache apache 179 Dec  1 06:35 /var/www/html/index.html
+stapp01 | CHANGED | rc=0 >>
+-rw-r-xr-x 1 apache apache 179 Dec  1 06:35 /var/www/html/index.html
+
+# BEGIN ANSIBLE MANAGED BLOCK
+Welcome to XfusionCorp!
+
+This is  Nautilus sample file, created using Ansible!
+
+Please do not modify this file manually!
+# END ANSIBLE MANAGED BLOCK
