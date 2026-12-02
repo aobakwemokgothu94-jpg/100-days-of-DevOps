@@ -1,0 +1,114 @@
+# Ansible Package Installation & Service Management (`vsftpd`)
+
+## Overview
+This task automates the installation and service configuration of `vsftpd` across all Nautilus application servers (`stapp01`, `stapp02`, `stapp03`) in the Stratos Datacenter using Ansible from `jump-host` as user `thor`.
+
+---
+
+## Objective & Requirements
+* Create an Ansible playbook at `/home/thor/ansible/playbook.yml`.
+* Install the `vsftpd` package on all Nautilus app servers (`stapp01`, `stapp02`, `stapp03`).
+* Ensure the `vsftpd` service is started and enabled at boot on all app servers.
+* Use the pre-existing inventory at `/home/thor/ansible/inventory` so the validation command `ansible-playbook -i inventory playbook.yml` executes cleanly without extra CLI arguments.
+
+---
+
+## Environment Details
+
+| Server Name | Hostname | User | Role |
+| :--- | :--- | :--- | :--- |
+| Jump Host | `jump-host` | `thor` | Ansible Control Node |
+| Application Server 1 | `stapp01` | `tony` | Nautilus Application 1 |
+| Application Server 2 | `stapp02` | `steve` | Nautilus Application 2 |
+| Application Server 3 | `stapp03` | `banner` | Nautilus Application 3 |
+
+---
+
+## Configuration Files
+
+### 1. `/home/thor/ansible/ansible.cfg`
+Disables interactive SSH host key verification and configures non-interactive privilege escalation (`sudo`):
+
+```ini
+[defaults]
+inventory = /home/thor/ansible/inventory
+host_key_checking = False
+
+[privilege_escalation]
+become = True
+become_method = sudo
+become_user = root
+become_ask_pass = False
+2. /home/thor/ansible/inventory
+Defines all three target application servers along with SSH and sudo privilege escalation credentials:
+
+Ini, TOML
+stapp01 ansible_host=stapp01 ansible_ssh_pass=Ir0nM@n ansible_user=tony ansible_become_pass=Ir0nM@n
+stapp02 ansible_host=stapp02 ansible_ssh_pass=Am3ric@ ansible_user=steve ansible_become_pass=Am3ric@
+stapp03 ansible_host=stapp03 ansible_ssh_pass=BigGr33n ansible_user=banner ansible_become_pass=BigGr33n
+3. /home/thor/ansible/playbook.yml
+Installs vsftpd via yum and starts/enables the service across hosts: all:
+
+YAML
+---
+- name: Install and start vsftpd on Nautilus app servers
+  hosts: all
+  become: yes
+  tasks:
+    - name: Install vsftpd package
+      yum:
+        name: vsftpd
+        state: present
+
+    - name: Start and enable vsftpd service
+      service:
+        name: vsftpd
+        state: started
+        enabled: yes
+Execution & Verification Previews
+Playbook Execution
+Plaintext
+thor@jump-host ~/ansible$ ansible-playbook -i inventory playbook.yml
+
+PLAY [Install and start vsftpd on Nautilus app servers] ****************************
+
+TASK [Gathering Facts] *************************************************************
+ok: [stapp03]
+ok: [stapp01]
+ok: [stapp02]
+
+TASK [Install vsftpd package] ******************************************************
+changed: [stapp01]
+changed: [stapp03]
+changed: [stapp02]
+
+TASK [Start and enable vsftpd service] *********************************************
+changed: [stapp03]
+changed: [stapp01]
+changed: [stapp02]
+
+PLAY RECAP *************************************************************************
+stapp01                    : ok=3    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+stapp02                    : ok=3    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+stapp03                    : ok=3    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+Service Status Verification
+Plaintext
+thor@jump-host ~/ansible$ ansible all -i inventory -m command -a "systemctl is-active vsftpd"
+stapp03 | CHANGED | rc=0 >>
+active
+stapp01 | CHANGED | rc=0 >>
+active
+stapp02 | CHANGED | rc=0 >>
+active
+
+thor@jump-host ~/ansible$ ansible all -i inventory -m command -a "systemctl is-enabled vsftpd"
+stapp01 | CHANGED | rc=0 >>
+enabled
+stapp03 | CHANGED | rc=0 >>
+enabled
+stapp02 | CHANGED | rc=0 >>
+enabled
+Troubleshooting Notes
+Issue Encountered	Root Cause	Resolution
+[WARNING]: Could not match supplied host pattern, ignoring: stapp	/home/thor/ansible/inventory lists hosts directly without a [stapp] group header.	Changed hosts: stapp to hosts: all in playbook.yml.
+Non-interactive sudo prompt failure during validation	ansible_become_pass was missing from the default inventory file.	Added ansible_become_pass to each host entry and set become_ask_pass = False in ansible.cfg.
