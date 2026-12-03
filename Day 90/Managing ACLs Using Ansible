@@ -1,0 +1,217 @@
+Ansible File Ownership & POSIX ACL Configuration — Stratos DC
+Overview
+This repository contains the complete Ansible automation solution, inventory configuration, playbook implementation, and terminal verification previews for managing file ownership and POSIX Access Control Lists (ACLs) across all application servers (stapp01, stapp02, stapp03) in the Stratos Datacenter for the Nautilus DevOps team.
+
+The objective is to ensure /opt/sysops/ files are strictly owned by root:root while granting granular POSIX ACL permissions (r or rw) to designated application users and groups using ansible-playbook -i inventory playbook.yml without requiring additional CLI flags.
+
+Target Infrastructure & ACL Matrix
+Server Name	Hostname	SSH User	Target File Path	File Owner	ACL Entity	Entity Type (etype)	Permissions
+Application Server 1	stapp01	tony	/opt/sysops/blog.txt	root:root	tony	group	r (r--)
+Application Server 2	stapp02	steve	/opt/sysops/story.txt	root:root	steve	user	rw (rw-)
+Application Server 3	stapp03	banner	/opt/sysops/media.txt	root:root	banner	group	rw (rw-)
+Project Structure
+Plaintext
+/home/thor/ansible/
+├── README.md       # Complete task documentation and execution previews
+├── inventory       # Ansible inventory with SSH credentials and privilege escalation passwords
+└── playbook.yml    # Multi-play Ansible playbook managing files and POSIX ACLs
+Source Files
+1. /home/thor/ansible/inventory
+Ini, TOML
+stapp01 ansible_host=stapp01 ansible_user=tony ansible_ssh_pass=Ir0nM@n ansible_become_pass=Ir0nM@n
+stapp02 ansible_host=stapp02 ansible_user=steve ansible_ssh_pass=Am3ric@ ansible_become_pass=Am3ric@
+stapp03 ansible_host=stapp03 ansible_user=banner ansible_ssh_pass=BigGr33n ansible_become_pass=BigGr33n
+2. /home/thor/ansible/playbook.yml
+YAML
+---
+- name: Configure blog.txt and ACL on App Server 1
+  hosts: stapp01
+  become: true
+  tasks:
+    - name: Ensure /opt/sysops directory exists
+      ansible.builtin.file:
+        path: /opt/sysops
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Create empty file blog.txt owned by root
+      ansible.builtin.file:
+        path: /opt/sysops/blog.txt
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Grant read (r) ACL permission to group tony on blog.txt
+      ansible.posix.acl:
+        path: /opt/sysops/blog.txt
+        entity: tony
+        etype: group
+        permissions: r
+        state: present
+
+- name: Configure story.txt and ACL on App Server 2
+  hosts: stapp02
+  become: true
+  tasks:
+    - name: Ensure /opt/sysops directory exists
+      ansible.builtin.file:
+        path: /opt/sysops
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Create empty file story.txt owned by root
+      ansible.builtin.file:
+        path: /opt/sysops/story.txt
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Grant read + write (rw) ACL permission to user steve on story.txt
+      ansible.posix.acl:
+        path: /opt/sysops/story.txt
+        entity: steve
+        etype: user
+        permissions: rw
+        state: present
+
+- name: Configure media.txt and ACL on App Server 3
+  hosts: stapp03
+  become: true
+  tasks:
+    - name: Ensure /opt/sysops directory exists
+      ansible.builtin.file:
+        path: /opt/sysops
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Create empty file media.txt owned by root
+      ansible.builtin.file:
+        path: /opt/sysops/media.txt
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Grant read + write (rw) ACL permission to group banner on media.txt
+      ansible.posix.acl:
+        path: /opt/sysops/media.txt
+        entity: banner
+        etype: group
+        permissions: rw
+        state: present
+Execution & Verification Commands
+Bash
+# Navigate to the Ansible working directory on jump-host
+cd /home/thor/ansible
+
+# Execute the playbook using the exact validation command
+ansible-playbook -i inventory playbook.yml
+
+# Verify file ownership, standard mode bits, and extended POSIX ACL entries across all nodes
+ansible all -i inventory -b -m shell -a "ls -l /opt/sysops/ && getfacl /opt/sysops/*"
+Terminal Execution Previews
+1. Playbook Execution (ansible-playbook -i inventory playbook.yml)
+Plaintext
+PLAY [Configure blog.txt and ACL on App Server 1] **********************************
+
+TASK [Gathering Facts] *************************************************************
+ok: [stapp01]
+
+TASK [Ensure /opt/sysops directory exists] *****************************************
+ok: [stapp01]
+
+TASK [Create empty file blog.txt owned by root] ************************************
+changed: [stapp01]
+
+TASK [Grant read (r) ACL permission to group tony on blog.txt] *********************
+changed: [stapp01]
+
+PLAY [Configure story.txt and ACL on App Server 2] *********************************
+
+TASK [Gathering Facts] *************************************************************
+ok: [stapp02]
+
+TASK [Ensure /opt/sysops directory exists] *****************************************
+ok: [stapp02]
+
+TASK [Create empty file story.txt owned by root] ***********************************
+changed: [stapp02]
+
+TASK [Grant read + write (rw) ACL permission to user steve on story.txt] ***********
+changed: [stapp02]
+
+PLAY [Configure media.txt and ACL on App Server 3] *********************************
+
+TASK [Gathering Facts] *************************************************************
+ok: [stapp03]
+
+TASK [Ensure /opt/sysops directory exists] *****************************************
+ok: [stapp03]
+
+TASK [Create empty file media.txt owned by root] ***********************************
+changed: [stapp03]
+
+TASK [Grant read + write (rw) ACL permission to group banner on media.txt] *********
+changed: [stapp03]
+
+PLAY RECAP *************************************************************************
+stapp01                    : ok=4    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+stapp02                    : ok=4    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+stapp03                    : ok=4    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+2. Ad-Hoc Ownership & getfacl Verification
+Plaintext
+stapp02 | CHANGED | rc=0 >>
+total 0
+-rw-rw-r--+ 1 root root 0 Dec  3 06:31 story.txt
+# file: opt/sysops/story.txt
+# owner: root
+# group: root
+user::rw-
+user:steve:rw-
+group::r--
+mask::rw-
+other::r--
+
+stapp01 | CHANGED | rc=0 >>
+total 0
+-rw-r--r--+ 1 root root 0 Dec  3 06:31 blog.txt
+# file: opt/sysops/blog.txt
+# owner: root
+# group: root
+user::rw-
+group::r--
+group:tony:r--
+mask::r--
+other::r--
+
+stapp03 | CHANGED | rc=0 >>
+total 0
+-rw-rw-r--+ 1 root root 0 Dec  3 06:31 media.txt
+# file: opt/sysops/media.txt
+# owner: root
+# group: root
+user::rw-
+group::r--
+group:banner:rw-
+mask::rw-
+other::r--
+Troubleshooting & Design Notes
+Issue / Consideration	Root Cause	Resolution
+Missing sudo password when running ansible-playbook -i inventory playbook.yml	Default /home/thor/ansible/inventory supplied ansible_ssh_pass without ansible_become_pass, causing become: true to fail without --ask-become-pass.	Added ansible_become_pass for stapp01, stapp02, and stapp03 in inventory so the validation command runs non-interactively with zero extra CLI arguments.
+Extended ACL indicator (+) in ls -l output	Standard chmod/chown permissions cannot grant distinct access to secondary users/groups without changing file ownership.	Used ansible.posix.acl (etype: user / etype: group, state: present) while preserving root:root ownership.
+End-State Checklist
+Playbook /home/thor/ansible/playbook.yml executes cleanly via ansible-playbook -i inventory playbook.yml with failed=0 and unreachable=0.
+
+stapp01: /opt/sysops/blog.txt exists (0 bytes), owned by root:root, with ACL group:tony:r--.
+
+stapp02: /opt/sysops/story.txt exists (0 bytes), owned by root:root, with ACL user:steve:rw-.
+
+stapp03: /opt/sysops/media.txt exists (0 bytes), owned by root:root, with ACL group:banner:rw-.
