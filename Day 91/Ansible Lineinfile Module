@@ -1,0 +1,147 @@
+# Automated Apache HTTP Server Deployment & Content Provisioning with Ansible
+
+## Overview
+This project automates the installation, service management, and dynamic web content configuration of Apache (`httpd`) across all application servers (`stapp01`, `stapp02`, `stapp03`) in the **Stratos Datacenter** using Ansible from the central `jump-host`.
+
+---
+
+## Architecture & Target Inventory
+* **Control Node:** `jump-host` (`/home/thor/ansible`)
+* **Managed Nodes:**
+  * `stapp01` (`tony`) — Nautilus Application Server 1
+  * `stapp02` (`steve`) — Nautilus Application Server 2
+  * `stapp03` (`banner`) — Nautilus Application Server 3
+
+### Inventory Configuration (`/home/thor/ansible/inventory`)
+```ini
+stapp01 ansible_host=stapp01 ansible_ssh_pass=Ir0nM@n ansible_user=tony
+stapp02 ansible_host=stapp02 ansible_ssh_pass=Am3ric@ ansible_user=steve
+stapp03 ansible_host=stapp03 ansible_ssh_pass=BigGr33n ansible_user=banner
+Task Requirements
+Install the httpd web server package across all application servers and ensure the service is started and enabled on boot.
+
+Create /var/www/html/index.html containing:
+
+Plaintext
+This is a Nautilus sample file, created using Ansible!
+Use the Ansible lineinfile module to prepend a welcome banner at the top (BOF) of /var/www/html/index.html:
+
+Plaintext
+Welcome to xFusionCorp Industries!
+Enforce ownership (apache:apache) and file permissions (0744) on /var/www/html/index.html across all application servers.
+
+Ensure the playbook executes cleanly via ansible-playbook -i inventory playbook.yml with embedded privilege escalation (become: yes) and zero external CLI flags.
+
+Playbook Implementation (/home/thor/ansible/playbook.yml)
+YAML
+---
+- name: Install and configure httpd on Stratos DC app servers
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Install httpd package
+      yum:
+        name: httpd
+        state: present
+
+    - name: Start and enable httpd service
+      service:
+        name: httpd
+        state: started
+        enabled: yes
+
+    - name: Create initial index.html file
+      copy:
+        dest: /var/www/html/index.html
+        content: "This is a Nautilus sample file, created using Ansible!\n"
+        owner: apache
+        group: apache
+        mode: '0744'
+
+    - name: Add welcome banner at the top of index.html
+      lineinfile:
+        path: /var/www/html/index.html
+        line: "Welcome to xFusionCorp Industries!"
+        insertbefore: BOF
+        owner: apache
+        group: apache
+        mode: '0744'
+Execution & Verification Commands
+1. Run the Playbook
+Bash
+cd /home/thor/ansible
+ansible-playbook -i inventory playbook.yml
+2. Verify Permissions, Ownership, File Content & HTTP Endpoints
+Bash
+ansible all -i inventory -a "ls -la /var/www/html/index.html"
+ansible all -i inventory -a "cat /var/www/html/index.html"
+curl -s http://stapp01 && curl -s http://stapp02 && curl -s http://stapp03
+Terminal Execution Preview
+Plaintext
+thor@jump-host ~/ansible$ ansible-playbook -i inventory playbook.yml
+
+PLAY [Install and configure httpd on Stratos DC app servers] ***********************
+
+TASK [Gathering Facts] *************************************************************
+ok: [stapp02]
+ok: [stapp01]
+ok: [stapp03]
+
+TASK [Install httpd package] *******************************************************
+changed: [stapp03]
+changed: [stapp02]
+changed: [stapp01]
+
+TASK [Start and enable httpd service] **********************************************
+changed: [stapp02]
+changed: [stapp03]
+changed: [stapp01]
+
+TASK [Create initial index.html file] **********************************************
+changed: [stapp02]
+changed: [stapp03]
+changed: [stapp01]
+
+TASK [Add welcome banner at the top of index.html] *********************************
+changed: [stapp02]
+changed: [stapp03]
+changed: [stapp01]
+
+PLAY RECAP *************************************************************************
+stapp01                    : ok=5    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+stapp02                    : ok=5    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+stapp03                    : ok=5    changed=4    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+
+thor@jump-host ~/ansible$ ansible all -i inventory -a "ls -la /var/www/html/index.html"
+stapp03 | CHANGED | rc=0 >>
+-rwxr--r-- 1 apache apache 90 Dec  4 12:04 /var/www/html/index.html
+stapp02 | CHANGED | rc=0 >>
+-rwxr--r-- 1 apache apache 90 Dec  4 12:04 /var/www/html/index.html
+stapp01 | CHANGED | rc=0 >>
+-rwxr--r-- 1 apache apache 90 Dec  4 12:04 /var/www/html/index.html
+
+thor@jump-host ~/ansible$ ansible all -i inventory -a "cat /var/www/html/index.html"
+stapp03 | CHANGED | rc=0 >>
+Welcome to xFusionCorp Industries!
+This is a Nautilus sample file, created using Ansible!
+stapp02 | CHANGED | rc=0 >>
+Welcome to xFusionCorp Industries!
+This is a Nautilus sample file, created using Ansible!
+stapp01 | CHANGED | rc=0 >>
+Welcome to xFusionCorp Industries!
+This is a Nautilus sample file, created using Ansible!
+
+thor@jump-host ~/ansible$ curl -s http://stapp01 && curl -s http://stapp02 && curl -s http://stapp03
+Welcome to xFusionCorp Industries!
+This is a Nautilus sample file, created using Ansible!
+Welcome to xFusionCorp Industries!
+This is a Nautilus sample file, created using Ansible!
+Welcome to xFusionCorp Industries!
+This is a Nautilus sample file, created using Ansible!
+Key Engineering & Troubleshooting Notes
+Area	Implementation Detail	Purpose
+Privilege Escalation	become: yes at play level	Allows ansible-playbook -i inventory playbook.yml to execute privileged yum, service, and /var/www/html tasks without -b.
+Line Ordering	insertbefore: BOF in lineinfile	Guarantees Welcome to xFusionCorp Industries! is placed at the very top of index.html.
+Idempotency	copy + lineinfile sequence	Re-running the playbook resets the base file with copy and cleanly prepends the banner once without duplicate lines.
+Terminal Paste Safety	Single-quoted heredoc (cat << 'EOF')	Prevents shell variable expansion and line truncation when writing YAML files on the jump host.
