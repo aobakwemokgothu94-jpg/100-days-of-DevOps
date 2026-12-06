@@ -1,0 +1,162 @@
+Markdown
+# Ansible Conditionals: Selective File Deployment
+
+## Task Overview
+Configured an Ansible playbook (`/home/thor/ansible/playbook.yml`) on `jump-host` using `when` conditional statements with `ansible_nodename` facts to selectively deploy distinct files from `/usr/src/security` to `/opt/security` across all Stratos DC application servers (`stapp01`, `stapp02`, `stapp03`) with specific ownership and `0755` permissions.
+
+---
+
+## Infrastructure & Target Mapping
+
+| Server Name | IP | Hostname | User | Password | Source File (`jump-host`) | Destination Path | Owner & Group | Permissions |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Application Server 1** | Dynamic | `stapp01` | `tony` | `Ir0nM@n` | `/usr/src/security/blog.txt` | `/opt/security/blog.txt` | `tony:tony` | `0755` |
+| **Application Server 2** | Dynamic | `stapp02` | `steve` | `Am3ric@` | `/usr/src/security/story.txt` | `/opt/security/story.txt` | `steve:steve` | `0755` |
+| **Application Server 3** | Dynamic | `stapp03` | `banner` | `BigGr33n` | `/usr/src/security/media.txt` | `/opt/security/media.txt` | `banner:banner` | `0755` |
+| **Jump Host Server** | Dynamic | `jump-host` | `thor` | `mjolnir123` | `/usr/src/security/*` | — | `thor:thor` | — |
+
+---
+
+## Configuration Files
+
+### 1. Inventory (`/home/thor/ansible/inventory`)
+```ini
+stapp01 ansible_host=stapp01 ansible_ssh_pass=Ir0nM@n ansible_user=tony
+stapp02 ansible_host=stapp02 ansible_ssh_pass=Am3ric@ ansible_user=steve
+stapp03 ansible_host=stapp03 ansible_ssh_pass=BigGr33n ansible_user=banner
+2. Playbook (/home/thor/ansible/playbook.yml)   
+YAML
+---
+- name: Copy security files to App Servers using conditionals
+  hosts: all
+  become: yes
+  tasks:
+    - name: Copy blog.txt to App Server 1
+      ansible.builtin.copy:
+        src: /usr/src/security/blog.txt
+        dest: /opt/security/blog.txt
+        owner: tony
+        group: tony
+        mode: '0755'
+      when: "'stapp01' in ansible_nodename"
+
+    - name: Copy story.txt to App Server 2
+      ansible.builtin.copy:
+        src: /usr/src/security/story.txt
+        dest: /opt/security/story.txt
+        owner: steve
+        group: steve
+        mode: '0755'
+      when: "'stapp02' in ansible_nodename"
+
+    - name: Copy media.txt to App Server 3
+      ansible.builtin.copy:
+        src: /usr/src/security/media.txt
+        dest: /opt/security/media.txt
+        owner: banner
+        group: banner
+        mode: '0755'
+      when: "'stapp03' in ansible_nodename"
+Step-by-Step Implementation & Terminal Previews
+Step 1: Inspect Working Directory & Inventory
+Plaintext
+thor@jump-host ~$ cd /home/thor/ansible
+ls -la
+cat inventory
+total 20
+drwxr-xr-x 2 thor thor 4096 Dec  6 05:55 .
+drwx------ 1 thor thor 4096 Dec  6 05:55 ..
+-rw-r--r-- 1 thor thor   36 Dec  6 05:55 ansible.cfg
+-rw-r--r-- 1 thor thor  219 Dec  6 05:55 inventory
+stapp01 ansible_host=stapp01 ansible_ssh_pass=Ir0nM@n ansible_user=tony
+stapp02 ansible_host=stapp02 ansible_ssh_pass=Am3ric@ ansible_user=steve
+stapp03 ansible_host=stapp03 ansible_ssh_pass=BigGr33n ansible_user=banner
+Step 2: Create Playbook with when Conditionals
+Plaintext
+thor@jump-host ~/ansible$ cat << 'EOF' > /home/thor/ansible/playbook.yml
+---
+- name: Copy security files to App Servers using conditionals
+  hosts: all
+  become: yes
+  tasks:
+    - name: Copy blog.txt to App Server 1
+      ansible.builtin.copy:
+        src: /usr/src/security/blog.txt
+        dest: /opt/security/blog.txt
+        owner: tony
+        group: tony
+        mode: '0755'
+      when: "'stapp01' in ansible_nodename"
+
+    - name: Copy story.txt to App Server 2
+      ansible.builtin.copy:
+        src: /usr/src/security/story.txt
+        dest: /opt/security/story.txt
+        owner: steve
+        group: steve
+        mode: '0755'
+      when: "'stapp02' in ansible_nodename"
+
+    - name: Copy media.txt to App Server 3
+      ansible.builtin.copy:
+        src: /usr/src/security/media.txt
+        dest: /opt/security/media.txt
+        owner: banner
+        group: banner
+        mode: '0755'
+      when: "'stapp03' in ansible_nodename"
+EOF
+Step 3: Execute Playbook (ansible-playbook -i inventory playbook.yml)
+Plaintext
+thor@jump-host ~/ansible$ ansible-playbook -i inventory playbook.yml
+
+PLAY [Copy security files to App Servers using conditionals] ***********************
+
+TASK [Gathering Facts] *************************************************************
+ok: [stapp03]
+ok: [stapp02]
+ok: [stapp01]
+
+TASK [Copy blog.txt to App Server 1] ***********************************************
+skipping: [stapp02]
+skipping: [stapp03]
+changed: [stapp01]
+
+TASK [Copy story.txt to App Server 2] **********************************************
+skipping: [stapp01]
+skipping: [stapp03]
+changed: [stapp02]
+
+TASK [Copy media.txt to App Server 3] **********************************************
+skipping: [stapp01]
+skipping: [stapp02]
+changed: [stapp03]
+
+PLAY RECAP *************************************************************************
+stapp01                    : ok=2    changed=1    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+stapp02                    : ok=2    changed=1    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+stapp03                    : ok=2    changed=1    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+Step 4: Verify Deployed Files, Ownership & Permissions
+Plaintext
+thor@jump-host ~/ansible$ ansible all -i inventory -a "ls -la /opt/security/"
+stapp02 | CHANGED | rc=0 >>
+total 16
+drwxr-xr-x 2 root  root  4096 Dec  6 05:58 .
+drwxr-xr-x 1 root  root  4096 Dec  6 05:55 ..
+-rwxr-xr-x 1 steve steve   27 Dec  6 05:58 story.txt
+stapp01 | CHANGED | rc=0 >>
+total 16
+drwxr-xr-x 2 root root 4096 Dec  6 05:58 .
+drwxr-xr-x 1 root root 4096 Dec  6 05:55 ..
+-rwxr-xr-x 1 tony tony   35 Dec  6 05:58 blog.txt
+stapp03 | CHANGED | rc=0 >>
+total 16
+drwxr-xr-x 2 root   root   4096 Dec  6 05:58 .
+drwxr-xr-x 1 root   root   4096 Dec  6 05:55 ..
+-rwxr-xr-x 1 banner banner   22 Dec  6 05:58 media.txt
+Validation & Architecture Summary
+Fact-Based Filtering (when + ansible_nodename): Running against hosts: all gathers system facts for every node and evaluates 'stapp0X' in ansible_nodename dynamically, ensuring each host executes only its assigned copy task (changed=1, skipped=2).
+
+Privilege Escalation (become: yes): Elevates privileges on remote app servers to write into the root-owned /opt/security directory and set tony:tony, steve:steve, and banner:banner ownership.
+
+Zero-Argument Validation Compliance: Runs cleanly via ansible-playbook -i inventory playbook.yml with failed=0 and unreachable=0.
