@@ -1,0 +1,149 @@
+Markdown
+# Provision AWS VPC (`xfusion-vpc`) using Terraform
+
+## Task Overview
+As part of the Nautilus DevOps team's phased migration to AWS, this task provisions an isolated Virtual Private Cloud (VPC) named `xfusion-vpc` in the `us-east-1` region using Infrastructure as Code (Terraform).
+
+### Requirements
+- **Working Directory:** `/home/bob/terraform`
+- **Configuration File:** `main.tf` (no additional `.tf` files created)
+- **Resource Type:** `aws_vpc`
+- **VPC Name Tag:** `xfusion-vpc`
+- **AWS Region:** `us-east-1`
+- **IPv4 CIDR Block:** `10.0.0.0/16`
+
+---
+
+## Project Structure
+
+```text
+/home/bob/terraform/
+├── .terraform/
+├── .terraform.lock.hcl
+├── main.tf
+├── provider.tf
+├── README.MD
+└── terraform.tfstate
+Terraform Configuration (main.tf)
+Terraform
+resource "aws_vpc" "xfusion_vpc" {
+  cidr_block = "10.0.0.0/16"
+
+  tags = {
+    Name = "xfusion-vpc"
+  }
+}
+Execution & Terminal Previews
+1. Create main.tf
+Bash
+bob@iac-server ~/terraform via 💠 default ➜  cd /home/bob/terraform
+
+cat << 'EOF' > main.tf
+resource "aws_vpc" "xfusion_vpc" {
+  cidr_block = "10.0.0.0/16"
+
+  tags = {
+    Name = "xfusion-vpc"
+  }
+}
+EOF
+2. Initialize, Plan, and Apply
+Bash
+bob@iac-server ~/terraform via 💠 default ➜  terraform init
+terraform plan
+terraform apply -auto-approve
+
+Initializing the backend...
+Initializing provider plugins...
+- Finding hashicorp/aws versions matching "5.91.0"...
+- Installing hashicorp/aws v5.91.0...
+- Installed hashicorp/aws v5.91.0 (signed by HashiCorp)
+Terraform has created a lock file .terraform.lock.hcl to record the provider
+selections it made above. Include this file in your version control repository
+so that Terraform can guarantee to make the same selections by default when
+you run "terraform init" in the future.
+
+Terraform has been successfully initialized!
+
+Terraform used the selected providers to generate the
+following execution plan. Resource actions are indicated
+with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # aws_vpc.xfusion_vpc will be created
+  + resource "aws_vpc" "xfusion_vpc" {
+      + arn                                  = (known after apply)
+      + cidr_block                           = "10.0.0.0/16"
+      + default_network_acl_id               = (known after apply)
+      + default_route_table_id               = (known after apply)
+      + default_security_group_id            = (known after apply)
+      + dhcp_options_id                      = (known after apply)
+      + enable_dns_hostnames                 = (known after apply)
+      + enable_dns_support                   = true
+      + enable_network_address_usage_metrics = (known after apply)
+      + id                                   = (known after apply)
+      + instance_tenancy                     = "default"
+      + ipv6_association_id                  = (known after apply)
+      + ipv6_cidr_block                      = (known after apply)
+      + ipv6_cidr_block_network_border_group = (known after apply)
+      + main_route_table_id                  = (known after apply)
+      + owner_id                             = (known after apply)
+      + tags                                 = {
+          + "Name" = "xfusion-vpc"
+        }
+      + tags_all                             = {
+          + "Name" = "xfusion-vpc"
+        }
+    }
+
+Plan: 1 to add, 0 to change, 0 to destroy.
+
+aws_vpc.xfusion_vpc: Creating...
+aws_vpc.xfusion_vpc: Creation complete after 1s [id=vpc-8c16aa11eeec6a92a]
+
+Apply complete! Resources: 1 added, 0 changed, 0 destroyed.
+Verification & State Output
+Bash
+bob@iac-server ~/terraform via 💠 default ➜  terraform state show aws_vpc.xfusion_vpc
+
+# aws_vpc.xfusion_vpc:
+resource "aws_vpc" "xfusion_vpc" {
+    arn                                  = "arn:aws:ec2:us-east-1:000000000000:vpc/vpc-8c16aa11eeec6a92a"
+    assign_generated_ipv6_cidr_block     = false
+    cidr_block                           = "10.0.0.0/16"
+    default_network_acl_id               = "acl-0282e288c47864e0b"
+    default_route_table_id               = "rtb-b520d8277b6f8fa42"
+    default_security_group_id            = "sg-6235fcf069e6e36e5"
+    dhcp_options_id                      = "default"
+    enable_dns_hostnames                 = false
+    enable_dns_support                   = true
+    enable_network_address_usage_metrics = false
+    id                                   = "vpc-8c16aa11eeec6a92a"
+    instance_tenancy                     = "default"
+    ipv6_association_id                  = null
+    ipv6_cidr_block                      = null
+    ipv6_cidr_block_network_border_group = null
+    ipv6_ipam_pool_id                    = null
+    ipv6_netmask_length                  = 0
+    main_route_table_id                  = "rtb-b520d8277b6f8fa42"
+    owner_id                             = "000000000000"
+    tags                                 = {
+        "Name" = "xfusion-vpc"
+    }
+    tags_all                             = {
+        "Name" = "xfusion-vpc"
+    }
+}
+Resource Summary
+Attribute	Value
+Resource Address	aws_vpc.xfusion_vpc
+VPC ID	vpc-8c16aa11eeec6a92a
+ARN	arn:aws:ec2:us-east-1:000000000000:vpc/vpc-8c16aa11eeec6a92a
+Region	us-east-1
+IPv4 CIDR Block	10.0.0.0/16
+Name Tag	xfusion-vpc
+Default Security Group	sg-6235fcf069e6e36e5
+Default Network ACL	acl-0282e288c47864e0b
+Main Route Table	rtb-b520d8277b6f8fa42
