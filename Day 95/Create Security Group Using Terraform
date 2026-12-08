@@ -1,0 +1,112 @@
+Markdown
+# AWS Security Group Provisioning with Terraform (`xfusion-sg`)
+
+## Overview
+As part of the **Nautilus DevOps** incremental cloud migration strategy to AWS (`us-east-1`), this Infrastructure as Code (IaC) configuration provisions a dedicated security group (`xfusion-sg`) attached to the default VPC (`vpc-22213e6988575f4bd`) for Nautilus App Servers. It permits inbound HTTP (`80/tcp`) and SSH (`22/tcp`) traffic from `0.0.0.0/0` along with unrestricted outbound egress (`-1`).
+
+## Architecture Preview
+```text
+[Terraform Working Directory: /home/bob/terraform]
+ ├── provider.tf  ──► AWS Provider v5.91.0 (region: us-east-1)
+ └── main.tf
+      ├── data.aws_vpc.default (vpc-22213e6988575f4bd)
+      └── aws_security_group.xfusion_sg (sg-e44e2fb737d6382b2)
+           ├── Name:        xfusion-sg
+           ├── Description: Security group for Nautilus App Servers
+           ├── Ingress 1:   TCP Port 80  (HTTP) ◄── 0.0.0.0/0
+           ├── Ingress 2:   TCP Port 22  (SSH)  ◄── 0.0.0.0/0
+           └── Egress:      All Traffic (-1)    ──► 0.0.0.0/0
+Configuration (main.tf)
+Terraform
+data "aws_vpc" "default" {
+  default = true
+}
+
+resource "aws_security_group" "xfusion_sg" {
+  name        = "xfusion-sg"
+  description = "Security group for Nautilus App Servers"
+  vpc_id      = data.aws_vpc.default.id
+
+  ingress {
+    description = "Allow HTTP"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  ingress {
+    description = "Allow SSH"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+Deployment & Verification
+1. Initialize and Apply Infrastructure
+Bash
+cd /home/bob/terraform
+terraform init
+terraform apply -auto-approve
+Terminal Output:
+
+Plaintext
+data.aws_vpc.default: Reading...
+data.aws_vpc.default: Read complete after 1s [id=vpc-22213e6988575f4bd]
+
+Terraform used the selected providers to generate the following execution plan:
+Plan: 1 to add, 0 to change, 0 to destroy.
+
+aws_security_group.xfusion_sg: Creating...
+aws_security_group.xfusion_sg: Creation complete after 0s [id=sg-e44e2fb737d6382b2]
+
+Apply complete! Resources: 1 added, 0 changed, 0 destroyed.
+2. Verify Security Group via AWS CLI
+Bash
+aws ec2 describe-security-groups --region us-east-1 --group-names xfusion-sg
+Verification Output:
+
+JSON
+{
+    "SecurityGroups": [
+        {
+            "GroupId": "sg-e44e2fb737d6382b2",
+            "VpcId": "vpc-22213e6988575f4bd",
+            "SecurityGroupArn": "arn:aws:ec2:us-east-1:000000000000:security-group/sg-e44e2fb737d6382b2",
+            "GroupName": "xfusion-sg",
+            "Description": "Security group for Nautilus App Servers",
+            "IpPermissions": [
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 22,
+                    "ToPort": 22,
+                    "IpRanges": [
+                        {
+                            "Description": "Allow SSH",
+                            "CidrIp": "0.0.0.0/0"
+                        }
+                    ]
+                },
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 80,
+                    "ToPort": 80,
+                    "IpRanges": [
+                        {
+                            "Description": "Allow HTTP",
+                            "CidrIp": "0.0.0.0/0"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
