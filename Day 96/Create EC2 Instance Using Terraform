@@ -1,0 +1,110 @@
+# AWS EC2 Provisioning with Terraform: `nautilus-ec2`
+
+Incremental cloud migration task for the **Nautilus DevOps** team: provisioning an Amazon Linux EC2 instance (`nautilus-ec2`) in AWS using **Terraform**, complete with an RSA 4096-bit SSH key pair (`nautilus-kp`) and the default VPC security group.
+
+---
+
+## Architecture & Resource Preview
+
+```mermaid
+flowchart LR
+    TF["Terraform Working Dir<br/>/home/bob/terraform/main.tf"] --> TLS["tls_private_key<br/>nautilus_rsa (RSA 4096)"]
+    TLS -->|Public Key| KP["aws_key_pair<br/>nautilus-kp"]
+    TLS -->|Private Key PEM| PEM["local_file<br/>/home/bob/terraform/nautilus-kp.pem<br/>(0400)"]
+    SG["data.aws_security_group<br/>default (sg-250855992b13ac503)"] --> EC2
+    KP --> EC2["aws_instance<br/>nautilus-ec2<br/>t2.micro | ami-0c101f26f147fa7fd<br/>(i-164695f7511363433)"]
+Provisioned Specifications
+Parameter	Requirement	Provisioned Resource / Value
+Working Directory	/home/bob/terraform (main.tf only)	/home/bob/terraform/main.tf (with existing provider.tf)
+EC2 Name Tag	nautilus-ec2	Name = "nautilus-ec2" (i-164695f7511363433)
+AMI ID	ami-0c101f26f147fa7fd (Amazon Linux)	ami-0c101f26f147fa7fd
+Instance Type	t2.micro	t2.micro
+SSH Key Pair	RSA key named nautilus-kp	aws_key_pair.nautilus_kp (nautilus-kp) + nautilus-kp.pem (0400)
+Security Group	Default security group	data.aws_security_group.default (sg-250855992b13ac503)
+Terraform Configuration (/home/bob/terraform/main.tf)
+Terraform
+resource "tls_private_key" "nautilus_rsa" {
+  algorithm = "RSA"
+  rsa_bits  = 4096
+}
+
+resource "aws_key_pair" "nautilus_kp" {
+  key_name   = "nautilus-kp"
+  public_key = tls_private_key.nautilus_rsa.public_key_openssh
+}
+
+resource "local_file" "nautilus_pem" {
+  content         = tls_private_key.nautilus_rsa.private_key_pem
+  filename        = "/home/bob/terraform/nautilus-kp.pem"
+  file_permission = "0400"
+}
+
+data "aws_security_group" "default" {
+  name = "default"
+}
+
+resource "aws_instance" "nautilus_ec2" {
+  ami                    = "ami-0c101f26f147fa7fd"
+  instance_type          = "t2.micro"
+  key_name               = aws_key_pair.nautilus_kp.key_name
+  vpc_security_group_ids = [data.aws_security_group.default.id]
+
+  tags = {
+    Name = "nautilus-ec2"
+  }
+}
+Execution & Verification
+1. Initialize Providers & Apply Configuration
+Bash
+cd /home/bob/terraform && \
+terraform init && \
+terraform apply -auto-approve
+Terminal Output Preview:
+
+Plaintext
+Initializing the backend...
+Initializing provider plugins...
+- Finding hashicorp/aws versions matching "5.91.0"...
+- Finding latest version of hashicorp/tls...
+- Finding latest version of hashicorp/local...
+- Installed hashicorp/aws v5.91.0 (signed by HashiCorp)
+- Installed hashicorp/tls v4.4.2 (signed by HashiCorp)
+- Installed hashicorp/local v2.9.1 (signed by HashiCorp)
+
+Terraform has been successfully initialized!
+
+data.aws_security_group.default: Reading...
+data.aws_security_group.default: Read complete after 0s [id=sg-250855992b13ac503]
+
+Plan: 4 to add, 0 to change, 0 to destroy.
+tls_private_key.nautilus_rsa: Creating...
+tls_private_key.nautilus_rsa: Creation complete after 1s [id=5bbc5c53902dadd7c92b0a8ad1adebf8824969f4]
+local_file.nautilus_pem: Creating...
+local_file.nautilus_pem: Creation complete after 0s [id=4f63e12c148b9a2f401b6fed1f8d46563565480f]
+aws_key_pair.nautilus_kp: Creating...
+aws_key_pair.nautilus_kp: Creation complete after 0s [id=nautilus-kp]
+aws_instance.nautilus_ec2: Creating...
+aws_instance.nautilus_ec2: Still creating... [10s elapsed]
+aws_instance.nautilus_ec2: Creation complete after 10s [id=i-164695f7511363433]
+
+Apply complete! Resources: 4 added, 0 changed, 0 destroyed.
+2. Workspace Directory Structure Preview
+Plaintext
+/home/bob/terraform/
+├── .terraform/
+├── .terraform.lock.hcl
+├── main.tf
+├── nautilus-kp.pem
+├── provider.tf
+├── README.MD
+└── terraform.tfstate
+End-State Checklist
+[x] aws_instance.nautilus_ec2 (i-164695f7511363433) launched with Name = "nautilus-ec2".
+
+[x] Amazon Linux AMI ami-0c101f26f147fa7fd and t2.micro instance type configured.
+
+[x] RSA key pair nautilus-kp created in AWS and private key stored at /home/bob/terraform/nautilus-kp.pem (0400).
+
+[x] Default security group (sg-250855992b13ac503) attached via vpc_security_group_ids.
+
+[x] All new resources defined exclusively inside /home/bob/terraform/main.tf.
