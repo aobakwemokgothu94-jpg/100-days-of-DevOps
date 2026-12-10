@@ -1,0 +1,190 @@
+# Provisioning Read-Only EC2 Console IAM Policy with Terraform (`iampolicy_javed`)
+
+## Overview
+Provisioned a customer-managed AWS Identity and Access Management (IAM) policy named `iampolicy_javed` in the `us-east-1` region using Terraform for the **Nautilus DevOps** team. The policy enforces least-privilege, read-only access to the Amazon EC2 console, enabling authorized users to view all EC2 instances, Amazon Machine Images (AMIs), and EBS snapshots without modification or termination permissions.
+
+---
+
+## Task Requirements
+* **IAM Policy Name:** `iampolicy_javed`
+* **AWS Region:** `us-east-1`
+* **Permissions Scope:** Read-only access to view all instances, AMIs, and snapshots in the Amazon EC2 console (`ec2:Describe*`).
+* **Working Directory:** `/home/bob/terraform`
+* **File Constraint:** Define all new infrastructure resources exclusively inside `/home/bob/terraform/main.tf` alongside the pre-configured `provider.tf` without creating additional `.tf` files.
+
+---
+
+## Terraform Configuration
+
+### 1. Pre-Configured Provider (`/home/bob/terraform/provider.tf`)
+```hcl
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "5.91.0"
+    }
+  }
+}
+
+provider "aws" {
+  region                      = "us-east-1"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  s3_use_path_style           = true
+
+  endpoints {
+    ec2            = "http://aws:4566"
+    apigateway     = "http://aws:4566"
+    cloudformation = "http://aws:4566"
+    cloudwatch     = "http://aws:4566"
+    dynamodb       = "http://aws:4566"
+    es             = "http://aws:4566"
+    firehose       = "http://aws:4566"
+    iam            = "http://aws:4566"
+    kinesis        = "http://aws:4566"
+    lambda         = "http://aws:4566"
+    route53        = "http://aws:4566"
+    redshift       = "http://aws:4566"
+    s3             = "http://aws:4566"
+    secretsmanager = "http://aws:4566"
+    ses            = "http://aws:4566"
+    sns            = "http://aws:4566"
+    sqs            = "http://aws:4566"
+    ssm            = "http://aws:4566"
+    stepfunctions  = "http://aws:4566"
+    sts            = "http://aws:4566"
+    rds            = "http://aws:4566"
+  }
+}
+2. IAM Policy Manifest (/home/bob/terraform/main.tf)
+Terraform
+resource "aws_iam_policy" "iampolicy_javed" {
+  name        = "iampolicy_javed"
+  description = "Read-only access to view all instances, AMIs, and snapshots in the Amazon EC2 console"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "ec2:Describe*"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
+Execution & Terminal Previews
+Step 1: Workspace Inspection & main.tf Authoring
+Bash
+bob@iac-server ~/terraform via 💠 default ➜  cd /home/bob/terraform
+ls -la
+total 20
+drwxr-xr-x 1 bob bob 4096 Jun 19  2025 .
+drwxr-x--- 1 bob bob 4096 Dec 10 09:11 ..
+-rw-rw-r-- 1 bob bob  435 Jun 19  2025 README.MD
+-rw-rw-r-- 1 bob bob 1116 May 13  2025 provider.tf
+
+bob@iac-server ~/terraform via 💠 default ➜  cat << 'EOF' > /home/bob/terraform/main.tf
+resource "aws_iam_policy" "iampolicy_javed" {
+  name        = "iampolicy_javed"
+  description = "Read-only access to view all instances, AMIs, and snapshots in the Amazon EC2 console"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "ec2:Describe*"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
+EOF
+Step 2: Terraform Initialization, Plan, and Apply
+Bash
+bob@iac-server ~/terraform via 💠 default ➜  terraform init
+terraform plan
+terraform apply -auto-approve
+Initializing the backend...
+Initializing provider plugins...
+- Finding hashicorp/aws versions matching "5.91.0"...
+- Installing hashicorp/aws v5.91.0...
+- Installed hashicorp/aws v5.91.0 (signed by HashiCorp)
+Terraform has created a lock file .terraform.lock.hcl to record the provider
+selections it made above. Include this file in your version control repository
+so that Terraform can guarantee to make the same selections by default when
+you run "terraform init" in the future.
+
+Terraform has been successfully initialized!
+
+Terraform used the selected providers to generate the
+following execution plan. Resource actions are indicated
+with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # aws_iam_policy.iampolicy_javed will be created
+  + resource "aws_iam_policy" "iampolicy_javed" {
+      + arn              = (known after apply)
+      + attachment_count = (known after apply)
+      + description      = "Read-only access to view all instances, AMIs, and snapshots in the Amazon EC2 console"
+      + id               = (known after apply)
+      + name             = "iampolicy_javed"
+      + name_prefix      = (known after apply)
+      + path             = "/"
+      + policy           = jsonencode(
+            {
+              + Statement = [
+                  + {
+                      + Action   = [
+                          + "ec2:Describe*",
+                        ]
+                      + Effect   = "Allow"
+                      + Resource = "*"
+                    },
+                ]
+              + Version   = "2012-10-17"
+            }
+        )
+      + policy_id        = (known after apply)
+      + tags_all         = (known after apply)
+    }
+
+Plan: 1 to add, 0 to change, 0 to destroy.
+aws_iam_policy.iampolicy_javed: Creating...
+aws_iam_policy.iampolicy_javed: Creation complete after 0s [id=arn:aws:iam::000000000000:policy/iampolicy_javed]
+
+Apply complete! Resources: 1 added, 0 changed, 0 destroyed.
+Step 3: Terraform State & AWS CLI Verification
+Bash
+bob@iac-server ~/terraform via 💠 default ➜  terraform state list
+aws iam list-policies --scope Local --query 'Policies[?PolicyName==`iampolicy_javed`]'
+aws_iam_policy.iampolicy_javed
+[
+    {
+        "PolicyName": "iampolicy_javed",
+        "PolicyId": "AEM3YTA9IDYM59S8RPA1N",
+        "Arn": "arn:aws:iam::000000000000:policy/iampolicy_javed",
+        "Path": "/",
+        "DefaultVersionId": "v1",
+        "AttachmentCount": 0,
+        "IsAttachable": true,
+        "CreateDate": "2026-12-10T09:15:14.974595Z",
+        "UpdateDate": "2026-12-10T09:15:14.974596Z"
+    }
+]
+Verification Checklist
+[x] Created /home/bob/terraform/main.tf without introducing extra .tf files.
+
+[x] Reused the pre-configured us-east-1 AWS provider block in provider.tf.
+
+[x] Provisioned aws_iam_policy.iampolicy_javed with ec2:Describe* read-only permissions across all EC2 resources (*).
+
+[x] Verified policy registration in terraform.tfstate and via aws iam list-policies.
