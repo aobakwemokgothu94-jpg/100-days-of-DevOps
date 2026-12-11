@@ -1,0 +1,161 @@
+# Provisioning an Isolated Private AWS VPC, Subnet, and EC2 Instance with Terraform
+
+## Overview
+The Nautilus DevOps team expanded their AWS infrastructure by provisioning an isolated Virtual Private Cloud (`devops-priv-vpc`), a private subnet (`devops-priv-subnet`) with public IP auto-assignment disabled, a VPC-restricted security group (`devops-priv-sg`), and a `t2.micro` EC2 instance (`devops-priv-ec2`). All resources are isolated from external networks and restricted to internal VPC communication (`10.0.0.0/16`).
+
+## Infrastructure Architecture
+- **Working Directory:** `/home/bob/terraform`
+- **VPC (`devops-priv-vpc`):** `10.0.0.0/16` (`vpc-e5d37247ebc2bb6e0`)
+- **Subnet (`devops-priv-subnet`):** `10.0.1.0/24` (`subnet-ccd09a2046964d4fe`), `map_public_ip_on_launch = false`
+- **Security Group (`devops-priv-sg`):** `sg-a540d6a9301cb1490` — allows ingress and egress traffic strictly within `10.0.0.0/16`
+- **EC2 Instance (`devops-priv-ec2`):** `t2.micro` (`i-0646dad0f6ee6c6eb`), deployed inside `devops-priv-subnet`
+
+## Terraform Configuration Files
+
+### `variables.tf`
+```hcl
+variable "KKE_VPC_CIDR" {
+  description = "CIDR block for the private VPC"
+  type        = string
+  default     = "10.0.0.0/16"
+}
+
+variable "KKE_SUBNET_CIDR" {
+  description = "CIDR block for the private subnet"
+  type        = string
+  default     = "10.0.1.0/24"
+}
+main.tf
+Terraform
+resource "aws_vpc" "devops_priv_vpc" {
+  cidr_block           = var.KKE_VPC_CIDR
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+
+  tags = {
+    Name = "devops-priv-vpc"
+  }
+}
+
+resource "aws_subnet" "devops_priv_subnet" {
+  vpc_id                  = aws_vpc.devops_priv_vpc.id
+  cidr_block              = var.KKE_SUBNET_CIDR
+  map_public_ip_on_launch = false
+
+  tags = {
+    Name = "devops-priv-subnet"
+  }
+}
+
+resource "aws_security_group" "devops_priv_sg" {
+  name        = "devops-priv-sg"
+  description = "Allow traffic only from within the VPC CIDR block"
+  vpc_id      = aws_vpc.devops_priv_vpc.id
+
+  ingress {
+    description = "Allow all traffic from VPC CIDR"
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = [var.KKE_VPC_CIDR]
+  }
+
+  egress {
+    description = "Allow outbound traffic within VPC CIDR"
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = [var.KKE_VPC_CIDR]
+  }
+
+  tags = {
+    Name = "devops-priv-sg"
+  }
+}
+
+resource "aws_instance" "devops_priv_ec2" {
+  ami                    = "ami-0c55b159cbfafe1f0"
+  instance_type          = "t2.micro"
+  subnet_id              = aws_subnet.devops_priv_subnet.id
+  vpc_security_group_ids = [aws_security_group.devops_priv_sg.id]
+
+  tags = {
+    Name = "devops-priv-ec2"
+  }
+}
+outputs.tf
+Terraform
+output "KKE_vpc_name" {
+  description = "Name of the private VPC"
+  value       = aws_vpc.devops_priv_vpc.tags["Name"]
+}
+
+output "KKE_subnet_name" {
+  description = "Name of the private subnet"
+  value       = aws_subnet.devops_priv_subnet.tags["Name"]
+}
+
+output "KKE_ec2_private" {
+  description = "Name of the private EC2 instance"
+  value       = aws_instance.devops_priv_ec2.tags["Name"]
+}
+Execution & Verification
+1. Initialize, Validate, and Apply
+Bash
+terraform init
+terraform validate
+terraform apply -auto-approve
+Terminal Output:
+
+Plaintext
+Apply complete! Resources: 4 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+KKE_ec2_private = "devops-priv-ec2"
+KKE_subnet_name = "devops-priv-subnet"
+KKE_vpc_name = "devops-priv-vpc"
+2. Drift Verification (terraform plan)
+Bash
+terraform plan
+Terminal Output:
+
+Plaintext
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your
+configuration and found no differences, so no changes are
+needed.
+Key Takeaways
+Network Isolation: Omitting an Internet Gateway, disabling map_public_ip_on_launch, and scoping security group ingress/egress strictly to var.KKE_VPC_CIDR ensures internal-only VPC communication.
+
+State Consistency: Running terraform plan post-apply confirms zero drift between the HCL configuration and provisioned state.
+
+
+---
+
+### 2. Rendered Preview
+
+## Provisioning an Isolated Private AWS VPC, Subnet, and EC2 Instance with Terraform
+
+**Overview**
+The Nautilus DevOps team expanded their AWS infrastructure by provisioning an isolated Virtual Private Cloud (`devops-priv-vpc`), a private subnet (`devops-priv-subnet`) with public IP auto-assignment disabled, a VPC-restricted security group (`devops-priv-sg`), and a `t2.micro` EC2 instance (`devops-priv-ec2`). All resources remain isolated from external networks and communicate exclusively within `10.0.0.0/16`.
+
+| Resource | Name / Variable | Configuration & ID |
+| :--- | :--- | :--- |
+| **VPC** | `devops-priv-vpc` (`KKE_vpc_name`) | `10.0.0.0/16` (`vpc-e5d37247ebc2bb6e0`) |
+| **Subnet** | `devops-priv-subnet` (`KKE_subnet_name`) | `10.0.1.0/24` (`subnet-ccd09a2046964d4fe`), Public IP disabled |
+| **Security Group** | `devops-priv-sg` | `sg-a540d6a9301cb1490` (Ingress/Egress: `10.0.0.0/16` only) |
+| **EC2 Instance** | `devops-priv-ec2` (`KKE_ec2_private`) | `t2.micro` (`i-0646dad0f6ee6c6eb`) |
+
+**Verified Execution & Drift Check**
+```text
+Apply complete! Resources: 4 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+KKE_ec2_private = "devops-priv-ec2"
+KKE_subnet_name = "devops-priv-subnet"
+KKE_vpc_name = "devops-priv-vpc"
+
+No changes. Your infrastructure matches
