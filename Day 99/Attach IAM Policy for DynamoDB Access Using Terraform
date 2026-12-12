@@ -1,0 +1,264 @@
+# Provision a Secure DynamoDB Table with Fine-Grained IAM Access Control using Terraform
+
+## 📋 Task Overview
+The Nautilus DevOps Team required provisioning an Amazon DynamoDB table secured with least-privilege, fine-grained AWS IAM access controls so that only authorized AWS services can perform read-only operations on the specific table.
+
+### Objectives
+1. **DynamoDB Table (`devops-table`):** Provision a DynamoDB table with minimal configuration (`PAY_PER_REQUEST` billing mode and string primary key `id`).
+2. **IAM Role (`devops-role`):** Create an IAM service role configured with an `sts:AssumeRole` trust policy for trusted AWS services (`ec2.amazonaws.com`).
+3. **IAM Policy (`devops-readonly-policy`):** Create a custom IAM policy granting strictly read-only permissions (`dynamodb:GetItem`, `dynamodb:Scan`, `dynamodb:Query`) scoped exclusively to the created DynamoDB table ARN, and attach it to `devops-role`.
+4. **Modular Terraform Structure:** Organize the infrastructure across `main.tf`, `variables.tf`, `terraform.tfvars`, and `outputs.tf` inside `/home/bob/terraform` without extra `.tf` files.
+5. **Zero-Drift Verification:** Apply the stack and confirm `terraform plan` reports `No changes. Your infrastructure matches the configuration.`
+
+---
+
+## 🏗️ Infrastructure Architecture
+
+```text
++-----------------------------------+
+|      Trusted AWS Service          |
+|       (ec2.amazonaws.com)         |
++-----------------+-----------------+
+                  | sts:AssumeRole
+                  v
++-----------------------------------+
+|            IAM Role               |
+|          devops-role              |
++-----------------+-----------------+
+                  | Attached Policy
+                  v
++-----------------------------------+
+|        IAM Read-Only Policy       |
+|      devops-readonly-policy       |
+|  - dynamodb:GetItem               |
+|  - dynamodb:Scan                  |
+|  - dynamodb:Query                 |
++-----------------+-----------------+
+                  | Scoped to Table ARN
+                  v
++-----------------------------------+
+|         DynamoDB Table            |
+|          devops-table             |
+|  - Billing Mode: PAY_PER_REQUEST  |
+|  - Hash Key: id (String)          |
++-----------------------------------+
+```
+
+---
+
+## 📂 Project Directory Structure
+
+```text
+/home/bob/terraform/
+├── provider.tf          # Pre-configured AWS provider block
+├── variables.tf         # Input variable declarations
+├── terraform.tfvars     # Input variable values
+├── main.tf              # DynamoDB table, IAM role, IAM policy, and attachment
+├── outputs.tf           # Output definitions for table, role, and policy names
+└── README.md            # Task documentation and execution previews
+```
+
+---
+
+## 📄 Terraform Configuration Files
+
+### 1. `variables.tf`
+```hcl
+variable "KKE_TABLE_NAME" {
+  description = "Name of the DynamoDB table"
+  type        = string
+}
+
+variable "KKE_ROLE_NAME" {
+  description = "Name of the IAM role"
+  type        = string
+}
+
+variable "KKE_POLICY_NAME" {
+  description = "Name of the IAM policy"
+  type        = string
+}
+```
+
+### 2. `terraform.tfvars`
+```hcl
+KKE_TABLE_NAME  = "devops-table"
+KKE_ROLE_NAME   = "devops-role"
+KKE_POLICY_NAME = "devops-readonly-policy"
+```
+
+### 3. `main.tf`
+```hcl
+resource "aws_dynamodb_table" "devops_table" {
+  name         = var.KKE_TABLE_NAME
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "id"
+
+  attribute {
+    name = "id"
+    type = "S"
+  }
+}
+
+resource "aws_iam_role" "devops_role" {
+  name = var.KKE_ROLE_NAME
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "ec2.amazonaws.com"
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_policy" "devops_readonly_policy" {
+  name        = var.KKE_POLICY_NAME
+  description = "Read-only access to the specific DynamoDB table"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "dynamodb:GetItem",
+          "dynamodb:Scan",
+          "dynamodb:Query"
+        ]
+        Resource = aws_dynamodb_table.devops_table.arn
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "devops_role_policy_attach" {
+  role       = aws_iam_role.devops_role.name
+  policy_arn = aws_iam_policy.devops_readonly_policy.arn
+}
+```
+
+### 4. `outputs.tf`
+```hcl
+output "kke_dynamodb_table" {
+  description = "Name of the DynamoDB table"
+  value       = aws_dynamodb_table.devops_table.name
+}
+
+output "kke_iam_role_name" {
+  description = "Name of the IAM role"
+  value       = aws_iam_role.devops_role.name
+}
+
+output "kke_iam_policy_name" {
+  description = "Name of the IAM policy"
+  value       = aws_iam_policy.devops_readonly_policy.name
+}
+```
+
+---
+
+## 🚀 Execution & Terminal Previews
+
+### 1. Initialize Terraform
+```bash
+cd /home/bob/terraform
+terraform init
+```
+
+**Preview Output:**
+```text
+Initializing the backend...
+Initializing provider plugins...
+- Finding hashicorp/aws versions matching "5.91.0"...
+- Installing hashicorp/aws v5.91.0...
+- Installed hashicorp/aws v5.91.0 (signed by HashiCorp)
+
+Terraform has been successfully initialized!
+```
+
+### 2. Apply Configuration
+```bash
+terraform apply -auto-approve
+```
+
+**Preview Output:**
+```text
+Plan: 4 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + kke_dynamodb_table  = "devops-table"
+  + kke_iam_policy_name = "devops-readonly-policy"
+  + kke_iam_role_name   = "devops-role"
+
+aws_iam_role.devops_role: Creating...
+aws_dynamodb_table.devops_table: Creating...
+aws_iam_role.devops_role: Creation complete after 0s [id=devops-role]
+aws_dynamodb_table.devops_table: Creation complete after 2s [id=devops-table]
+aws_iam_policy.devops_readonly_policy: Creating...
+aws_iam_policy.devops_readonly_policy: Creation complete after 0s [id=arn:aws:iam::000000000000:policy/devops-readonly-policy]
+aws_iam_role_policy_attachment.devops_role_policy_attach: Creating...
+aws_iam_role_policy_attachment.devops_role_policy_attach: Creation complete after 0s [id=devops-role-20261212033509439900000001]
+
+Apply complete! Resources: 4 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+kke_dynamodb_table = "devops-table"
+kke_iam_policy_name = "devops-readonly-policy"
+kke_iam_role_name = "devops-role"
+```
+
+### 3. Verify Infrastructure State (Zero Drift)
+```bash
+terraform plan
+```
+
+**Preview Output:**
+```text
+aws_iam_role.devops_role: Refreshing state... [id=devops-role]
+aws_dynamodb_table.devops_table: Refreshing state... [id=devops-table]
+aws_iam_policy.devops_readonly_policy: Refreshing state... [id=arn:aws:iam::000000000000:policy/devops-readonly-policy]
+aws_iam_role_policy_attachment.devops_role_policy_attach: Refreshing state... [id=devops-role-20261212033509439900000001]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your
+configuration and found no differences, so no changes are
+needed.
+```
+
+---
+
+## ✅ Final Verification Checklist
+- [x] DynamoDB table `devops-table` provisioned with minimal configuration (`PAY_PER_REQUEST`, `id` hash key).
+- [x] IAM role `devops-role` created with `sts:AssumeRole` trust relationship for AWS services.
+- [x] IAM policy `devops-readonly-policy` grants only `dynamodb:GetItem`, `dynamodb:Scan`, and `dynamodb:Query` restricted to `aws_dynamodb_table.devops_table.arn`.
+- [x] Policy attached to `devops-role` inside `main.tf` without extra `.tf` files.
+- [x] Variables (`KKE_TABLE_NAME`, `KKE_ROLE_NAME`, `KKE_POLICY_NAME`) declared in `variables.tf` and populated in `terraform.tfvars`.
+- [x] Outputs (`kke_dynamodb_table`, `kke_iam_role_name`, `kke_iam_policy_name`) defined in `outputs.tf`.
+- [x] `terraform plan` returns `No changes. Your infrastructure matches the configuration.`
+If you'd also like to save this into /home/bob/terraform/README.MD directly in your lab terminal before clicking Check, run:
+
+Bash
+cat <<'EOF' > /home/bob/terraform/README.MD
+# Provision a Secure DynamoDB Table with Fine-Grained IAM Access Control using Terraform
+
+## Overview
+Provisioned a DynamoDB table (`devops-table`) secured with least-privilege AWS IAM access controls (`devops-role` and `devops-readonly-policy`) using Terraform in `/home/bob/terraform`.
+
+## Resources Provisioned
+- **DynamoDB Table (`devops-table`):** `PAY_PER_REQUEST` billing mode with string hash key `id`.
+- **IAM Role (`devops-role`):** Service trust policy allowing `sts:AssumeRole` for `ec2.amazonaws.com`.
+- **IAM Policy (`devops-readonly-policy`):** Scoped strictly to `aws_dynamodb_table.devops_table.arn` allowing only `dynamodb:GetItem`, `dynamodb:Scan`, and `dynamodb:Query`.
+- **IAM Policy Attachment:** Binds `devops-readonly-policy` to `devops-role`.
+
+## Verification
+- `terraform apply -auto-approve` created 4 resources and output `kke_dynamodb_table`, `kke_iam_role_name`, and `kke_iam_policy_name`.
+- `terraform plan` returned `No changes. Your infrastructure matches the configuration.`
+EOF
