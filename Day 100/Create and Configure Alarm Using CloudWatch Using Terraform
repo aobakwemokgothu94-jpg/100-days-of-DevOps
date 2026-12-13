@@ -1,0 +1,98 @@
+# AWS EC2 & CloudWatch CPU Utilization Alarm with SNS Notifications (Terraform)
+
+## Overview
+Provisioned an Amazon EC2 instance (`nautilus-ec2`) and configured a CloudWatch Metric Alarm (`nautilus-alarm`) using Infrastructure as Code (Terraform). The alarm monitors average CPU utilization across a 5-minute evaluation window and dispatches automated notifications to an Amazon SNS topic (`nautilus-sns-topic`) whenever utilization meets or exceeds 90%.
+
+---
+
+## Architecture & Resource Specifications
+
+| Resource | Terraform Type | Name / Identifier | Configuration Details |
+| :--- | :--- | :--- | :--- |
+| **EC2 Instance** | `aws_instance` | `nautilus-ec2` | AMI: `ami-0c02fb55956c7d316`, Type: `t2.micro` |
+| **CloudWatch Alarm** | `aws_cloudwatch_metric_alarm` | `nautilus-alarm` | Metric: `CPUUtilization` (`AWS/EC2`), Statistic: `Average`, Threshold: `>= 90%`, Period: `300s` (1 period) |
+| **SNS Topic** | `aws_sns_topic` | `nautilus-sns-topic` | Target ARN bound to `alarm_actions` |
+
+---
+
+## Project Structure
+
+```text
+/home/bob/terraform
+├── main.tf          # EC2 instance, CloudWatch alarm, and SNS topic definitions
+├── outputs.tf       # Exported KKE_instance_name and KKE_alarm_name outputs
+└── provider.tf      # AWS provider configuration (LocalStack endpoint mapping)
+Terraform Configuration
+main.tf
+Terraform
+resource "aws_sns_topic" "sns_topic" {
+  name = "nautilus-sns-topic"
+}
+
+resource "aws_instance" "nautilus_ec2" {
+  ami           = "ami-0c02fb55956c7d316"
+  instance_type = "t2.micro"
+
+  tags = {
+    Name = "nautilus-ec2"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "nautilus_alarm" {
+  alarm_name          = "nautilus-alarm"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "CPUUtilization"
+  namespace           = "AWS/EC2"
+  period              = 300
+  statistic           = "Average"
+  threshold           = 90
+  alarm_description   = "Triggers when EC2 CPU utilization exceeds 90% for 5 minutes"
+  alarm_actions       = [aws_sns_topic.sns_topic.arn]
+
+  dimensions = {
+    InstanceId = aws_instance.nautilus_ec2.id
+  }
+}
+outputs.tf
+Terraform
+output "KKE_instance_name" {
+  value = aws_instance.nautilus_ec2.tags["Name"]
+}
+
+output "KKE_alarm_name" {
+  value = aws_cloudwatch_metric_alarm.nautilus_alarm.alarm_name
+}
+Execution & Verification Previews
+1. Configuration Validation & Deployment (terraform validate && terraform apply)
+Plaintext
+bob@iac-server ~/terraform via 💠 default ➜  terraform validate && terraform apply -auto-approve
+Success! The configuration is valid.
+
+aws_sns_topic.sns_topic: Creating...
+aws_sns_topic.sns_topic: Creation complete after 0s [id=arn:aws:sns:us-east-1:000000000000:nautilus-sns-topic]
+aws_instance.nautilus_ec2: Creating...
+aws_instance.nautilus_ec2: Still creating... [10s elapsed]
+aws_instance.nautilus_ec2: Creation complete after 11s [id=i-85dd283293f259c1a]
+aws_cloudwatch_metric_alarm.nautilus_alarm: Creating...
+aws_cloudwatch_metric_alarm.nautilus_alarm: Creation complete after 0s [id=nautilus-alarm]
+
+Apply complete! Resources: 3 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+KKE_alarm_name = "nautilus-alarm"
+KKE_instance_name = "nautilus-ec2"
+2. Drift & State Consistency Check (terraform plan)
+Plaintext
+bob@iac-server ~/terraform via 💠 default ➜  terraform plan
+aws_sns_topic.sns_topic: Refreshing state... [id=arn:aws:sns:us-east-1:000000000000:nautilus-sns-topic]
+aws_instance.nautilus_ec2: Refreshing state... [id=i-85dd283293f259c1a]
+aws_cloudwatch_metric_alarm.nautilus_alarm: Refreshing state... [id=nautilus-alarm]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration and found no differences, so no
+changes are needed.
+Troubleshooting Note
+During initial inspection, main.tf already declared resource "aws_sns_topic" "sns_topic" in Terraform state. Replacing that block with a data "aws_sns_topic" lookup caused Terraform to destroy the managed topic before attempting to read it. Restoring the managed aws_sns_topic resource block in main.tf preserved state ownership and cleanly wired aws_sns_topic
